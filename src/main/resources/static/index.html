@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户管理系统</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>用户管理系统</h1>
+        <div class="user-info">
+            <span id="welcomeText"></span>
+            <button onclick="logout()" class="logout-btn">退出登录</button>
+        </div>
+    </div>
+
+    <div class="content">
+        <h2>用户列表</h2>
+        <button onclick="loadUsers()" class="refresh-btn">刷新列表</button>
+        <table id="userTable">
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>姓名</th>
+                <th>邮箱</th>
+                <th>电话</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody id="userTableBody">
+            </tbody>
+        </table>
+        <div id="message"></div>
+    </div>
+</div>
+
+<!-- 编辑模态框 -->
+<div id="editModal" class="modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeEditModal()">&times;</span>
+        <h2>编辑用户</h2>
+        <form id="editForm">
+            <input type="hidden" id="editId">
+            <div class="form-group">
+                <label for="editName">姓名</label>
+                <input type="text" id="editName" name="name" required>
+            </div>
+            <div class="form-group">
+                <label for="editEmail">邮箱</label>
+                <input type="email" id="editEmail" name="email" required>
+            </div>
+            <div class="form-group">
+                <label for="editPhone">电话</label>
+                <input type="tel" id="editPhone" name="phone">
+            </div>
+            <button type="submit">保存</button>
+        </form>
+    </div>
+</div>
+
+<script>
+    window.addEventListener('load', function() {
+        const token = localStorage.getItem('token');
+        const email = localStorage.getItem('email');
+
+        if (!token) {
+            window.location.href = 'login.html';
+            return;
+        }
+
+        document.getElementById('welcomeText').textContent = `欢迎，${email}`;
+        loadUsers();
+    });
+
+    async function loadUsers() {
+        const token = localStorage.getItem('token');
+        const messageDiv = document.getElementById('message');
+        const tableBody = document.getElementById('userTableBody');
+
+        try {
+            const response = await fetch('http://localhost:8080/api/users', {
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+
+            if (response.ok) {
+                const users = await response.json();
+                tableBody.innerHTML = '';
+
+                if (users.length === 0) {
+                    tableBody.innerHTML = '<tr><td colspan="5" class="no-data">暂无用户数据</td></tr>';
+                } else {
+                    users.forEach(user => {
+                        const row = `
+                                <tr>
+                                    <td>${user.id}</td>
+                                    <td>${user.name}</td>
+                                    <td>${user.email}</td>
+                                    <td>${user.phone || '-'}</td>
+                                    <td>
+                                        <button onclick="editUser(${user.id}, '${user.name}', '${user.email}', '${user.phone || ''}')" class="edit-btn">编辑</button>
+                                        <button onclick="deleteUser(${user.id})" class="delete-btn">删除</button>
+                                    </td>
+                                </tr>
+                            `;
+                        tableBody.innerHTML += row;
+                    });
+                }
+
+                messageDiv.innerHTML = '';
+            } else if (response.status === 401) {
+                messageDiv.innerHTML = '<p class="error">Token 无效，请重新登录</p>';
+                setTimeout(() => {
+                    window.location.href = 'login.html';
+                }, 1500);
+            } else {
+                messageDiv.innerHTML = '<p class="error">加载用户列表失败</p>';
+            }
+        } catch (error) {
+            messageDiv.innerHTML = '<p class="error">网络错误</p>';
+            console.error('Error:', error);
+        }
+    }
+
+    function editUser(id, name, email, phone) {
+        document.getElementById('editId').value = id;
+        document.getElementById('editName').value = name;
+        document.getElementById('editEmail').value = email;
+        document.getElementById('editPhone').value = phone;
+        document.getElementById('editModal').style.display = 'block';
+    }
+
+    function closeEditModal() {
+        document.getElementById('editModal').style.display = 'none';
+    }
+
+    document.getElementById('editForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+
+        const id = document.getElementById('editId').value;
+        const name = document.getElementById('editName').value;
+        const email = document.getElementById('editEmail').value;
+        const phone = document.getElementById('editPhone').value;
+        const token = localStorage.getItem('token');
+        const messageDiv = document.getElementById('message');
+
+        try {
+            const response = await fetch(`http://localhost:8080/api/users/${id}`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ name, email, phone })
+            });
+
+            if (response.ok) {
+                messageDiv.innerHTML = '<p class="success">更新成功</p>';
+                closeEditModal();
+                loadUsers();
+                setTimeout(() => {
+                    messageDiv.innerHTML = '';
+                }, 2000);
+            } else {
+                messageDiv.innerHTML = '<p class="error">更新失败</p>';
+            }
+        } catch (error) {
+            messageDiv.innerHTML = '<p class="error">网络错误</p>';
+            console.error('Error:', error);
+        }
+    });
+
+    async function deleteUser(id) {
+        if (!confirm('确定要删除这个用户吗？')) {
+            return;
+        }
+
+        const token = localStorage.getItem('token');
+        const messageDiv = document.getElementById('message');
+
+        try {
+            const response = await fetch(`http://localhost:8080/api/users/${id}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+
+            if (response.ok) {
+                messageDiv.innerHTML = '<p class="success">删除成功</p>';
+                loadUsers();
+                setTimeout(() => {
+                    messageDiv.innerHTML = '';
+                }, 2000);
+            } else {
+                messageDiv.innerHTML = '<p class="error">删除失败</p>';
+            }
+        } catch (error) {
+            messageDiv.innerHTML = '<p class="error">网络错误</p>';
+            console.error('Error:', error);
+        }
+    }
+
+    function logout() {
+        localStorage.removeItem('token');
+        localStorage.removeItem('userId');
+        localStorage.removeItem('email');
+        window.location.href = 'login.html';
+    }
+</script>
+</body>
+</html>
